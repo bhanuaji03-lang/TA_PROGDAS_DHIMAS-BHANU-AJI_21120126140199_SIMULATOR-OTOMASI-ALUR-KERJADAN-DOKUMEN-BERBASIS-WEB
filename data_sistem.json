@@ -1,0 +1,32 @@
+{
+    "antrean": [],
+    "arsip": [
+        {
+            "id_dokumen": "DOK-0",
+            "judul": "dcdcdc",
+            "pemohon": "dddd",
+            "_Dokumen__status": "Ditolak",
+            "penyetuju": "Supervisor",
+            "waktu_pengajuan": "04-12-2026 14:26:55",
+            "waktu_proses": "04-12-2026 14:29:59",
+            "jumlah_uang": 50000
+        },
+        {
+            "id_dokumen": "DOK-1",
+            "judul": "ffvfevefvfv",
+            "pemohon": "evfev",
+            "_Dokumen__status": "Ditolak",
+            "penyetuju": "Supervisor",
+            "waktu_pengajuan": "04-12-2026 14:27:16",
+            "waktu_proses": "04-12-2026 14:30:00",
+            "jumlah_uang": 50000
+        }
+    ],
+    "riwayat": [
+        "[04-12-2026 14:26:55] Masuk: DOK-0 - dcdcdc (dddd)",
+        "[04-12-2026 14:27:16] Masuk: DOK-1 - ffvfevefvfv (evfev)",
+        "[04-12-2026 14:29:59] Ditolak: DOK-0 oleh Supervisor",
+        "[04-12-2026 14:30:00] Ditolak: DOK-1 oleh Supervisor"
+    ],
+    "nomor_urut": 2
+}
