@@ -1,6 +1,12 @@
 from datetime import datetime, date
+#Pada bagian ini, memuat konsep OOP(Object Oriented Programming) atau blueprint berbagai jenis dokumen administrasi
 
-# Class Induk
+# Class Induk (Memuat atribut yang pasti dimiliki oleh semuajenis surat yaitu)
+#id_dokumen, judul, pemohon, __status, penyetuju, waktu_pengajuan, waktu_proses
+#Enkapsulasi terdapat pada self.__status = "Menunggu"(Tanda "__" yang dimana dokumen bersifat private)
+#Inheritance yang diberikan ID, pemohon, status, dan waktu pengajuan surat
+#Polymorphism setiap Child class overriding metode info_ringkas() & detail_lengkap() milik Class Dokumen
+#Untuk menghasilkan class yang sesuai
 class Dokumen:
     def __init__(self, id_dokumen, judul, pemohon):
         self.id_dokumen = id_dokumen
@@ -26,7 +32,8 @@ class Dokumen:
         return "Tidak ada detail tambahan."
 
 
-# Class Turunan 1
+# Class Turunan 1 (Memuat Dokumen pengajuan dana yang mewarisi dokumen melalui super()__init__)
+#dalam class ini menambahkan atribut spesifik yakni (self.jumlah_uang)
 class PengajuanDana(Dokumen):
     def __init__(self, id_dokumen, judul, pemohon, jumlah_uang):
         super().__init__(id_dokumen, judul, pemohon)
@@ -39,7 +46,8 @@ class PengajuanDana(Dokumen):
         return f"Nominal Pengajuan: Rp {self.jumlah_uang:,}"
 
 
-# Class Turunan 2
+# Class Turunan 2 (Dalam Child class ini menambahkan atribut tanggal_mulai, tanggal_selesai, lama_cuti, 
+# penjelasan, cuti_ke. Dengan pembatasan cuti maksimal 10hari)
 class SuratCuti(Dokumen):
     def __init__(self, id_dokumen, judul, pemohon, tanggal_mulai, tanggal_selesai, penjelasan, cuti_ke):
         super().__init__(id_dokumen, judul, pemohon)
@@ -52,7 +60,7 @@ class SuratCuti(Dokumen):
     def info_ringkas(self):
         tgl1 = self.tanggal_mulai.strftime("%d/%m/%Y")
         tgl2 = self.tanggal_selesai.strftime("%d/%m/%Y")
-        return f"Cuti {self.lama_cuti} hari ({tgl1} - {tgl2}) | Ke-{self.cuti_ke}/10"
+        return f"Cuti {self.lama_cuti} hari ({tgl1} - {tgl2}) | Ke-{self.cuti_ke}/3"
 
     def detail_lengkap(self):
         return (
@@ -62,7 +70,8 @@ class SuratCuti(Dokumen):
         )
 
 
-# Class Turunan 3
+# Class Turunan 3 (Dalam child class ini menambahkan kategori_izin(Memuat Hal Urgent & Izin lainnya), 
+# keterangan, dan lama_izin)
 class SuratIzin(Dokumen):
     def __init__(self, id_dokumen, judul, pemohon, kategori_izin, keterangan, tanggal_mulai, tanggal_selesai):
         super().__init__(id_dokumen, judul, pemohon)
@@ -85,7 +94,7 @@ class SuratIzin(Dokumen):
         )
 
 
-# Class Turunan 4
+# Class Turunan 4 (Dalam Child Class ini tidak terdapat tanggal selesai)
 class SuratSakit(Dokumen):
     def __init__(self, id_dokumen, judul, pemohon, tanggal_mulai, keterangan_awal="-"):
         super().__init__(id_dokumen, judul, pemohon)

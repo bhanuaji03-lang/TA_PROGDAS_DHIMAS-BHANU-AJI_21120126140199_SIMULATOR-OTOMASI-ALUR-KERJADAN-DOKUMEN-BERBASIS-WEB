@@ -1,6 +1,7 @@
 import streamlit as st
 import base64
 import os
+import json
 from datetime import datetime, date
 from models.Document import PengajuanDana, SuratCuti, SuratIzin, SuratSakit
 from Struktur.Queue_dan_History import AntreanDokumen, RiwayatAktivitas
@@ -58,7 +59,51 @@ if "riwayat" not in st.session_state:
 if "arsip" not in st.session_state:
     st.session_state.arsip = []
 if "nomor_urut" not in st.session_state:
-    st.session_state.nomor_urut = 1
+    st.session_state.nomor_urut = 0
+    
+FILE_JSON = "data_sistem.json"
+
+def simpan_json():
+    data = {
+        "antrean": [vars(d) for d in st.session_state.antrean.daftar_antrean],
+        "arsip": [vars(d) for d in st.session_state.arsip],
+        "riwayat": st.session_state.riwayat.tumpukan_log,
+        "nomor_urut": st.session_state.nomor_urut
+    }
+    with open(FILE_JSON, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4, default=str)
+
+def muat_json():
+    if not os.path.exists(FILE_JSON):
+        return
+    with open(FILE_JSON, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    st.session_state.riwayat.tumpukan_log = data.get("riwayat", [])
+    st.session_state.nomor_urut = data.get("nomor_urut", 0)
+
+    for kelompok, target in [("antrean", st.session_state.antrean.daftar_antrean), ("arsip", st.session_state.arsip)]:
+        for d in data.get(kelompok, []):
+            if "jumlah_uang" in d:
+                obj = PengajuanDana(d["id_dokumen"], d["judul"], d["pemohon"], d["jumlah_uang"])
+            elif "cuti_ke" in d:
+                obj = SuratCuti(d["id_dokumen"], d["judul"], d["pemohon"], date.fromisoformat(d["tanggal_mulai"]), date.fromisoformat(d["tanggal_selesai"]), d["penjelasan"], d["cuti_ke"])
+            elif "kategori_izin" in d:
+                obj = SuratIzin(d["id_dokumen"], d["judul"], d["pemohon"], d["kategori_izin"], d["keterangan"], date.fromisoformat(d["tanggal_mulai"]), date.fromisoformat(d["tanggal_selesai"]))
+            else:
+                obj = SuratSakit(d["id_dokumen"], d["judul"], d["pemohon"], date.fromisoformat(d["tanggal_mulai"]), d["keterangan_awal"])
+                obj.tanggal_masuk = date.fromisoformat(d["tanggal_masuk"]) if d.get("tanggal_masuk") else None
+                obj.surat_dokter_terverifikasi = d.get("surat_dokter_terverifikasi", False)
+
+            obj._Dokumen__status = d["_Dokumen__status"]
+            obj.penyetuju = d["penyetuju"]
+            obj.waktu_pengajuan = d["waktu_pengajuan"]
+            obj.waktu_proses = d["waktu_proses"]
+            target.append(obj)
+
+if "sudah_muat" not in st.session_state:
+    muat_json()
+    st.session_state.sudah_muat = True
 
 
 # POP-UP 1: FORM TAMBAH DOKUMEN
@@ -71,22 +116,33 @@ def popup_tambah_dokumen():
     judul = st.text_input("Judul Dokumen")
     pemohon = st.text_input("Nama Pemohon")
 
+    kuota_mentok = False  # Penanda apakah kuota cuti sudah 10/10
+
     if jenis_dokumen == "Pengajuan Dana":
         jumlah_uang = st.number_input("Nominal Dana (Rp)", min_value=50000, step=50000)
 
     elif jenis_dokumen == "Surat Cuti":
+        sudah_cuti = 0
         if pemohon.strip() != "":
             sudah_cuti = hitung_cuti_orang(
                 pemohon,
                 st.session_state.antrean.daftar_antrean,
                 st.session_state.arsip
             )
-            st.caption(f"Info Kuota Cuti **{pemohon}**: Sudah terpakai **{sudah_cuti} / 10 kali**")
+            if sudah_cuti >= 3:
+                kuota_mentok = True
+                st.error(f"🚫 Kuota cuti **{pemohon}** sudah mentok (**3 / 3 kali**)! Tidak bisa mengajukan cuti lagi.")
+            else:
+                st.info(f"Info Kuota Cuti **{pemohon}**: Sudah terpakai **{sudah_cuti} / 3 kali** (Sisa: {3 - sudah_cuti} kali)")
 
         col1, col2 = st.columns(2)
-        tanggal_mulai = col1.date_input("Mulai Cuti", value=date.today())
-        tanggal_selesai = col2.date_input("Selesai Cuti", value=date.today())
-        penjelasan = st.text_area("Penjelasan Singkat Cuti", placeholder="Contoh: Keperluan acara keluarga")
+        tanggal_mulai = col1.date_input("Mulai Cuti", value=date.today(), disabled=kuota_mentok)
+        tanggal_selesai = col2.date_input("Selesai Cuti", value=date.today(), disabled=kuota_mentok)
+        penjelasan = st.text_area(
+            "Penjelasan Singkat Cuti",
+            placeholder="Contoh: Keperluan acara keluarga",
+            disabled=kuota_mentok
+        )
 
     elif jenis_dokumen == "Surat Izin":
         kategori_izin = st.selectbox("Kategori Izin", ["Hal Urgent", "Izin Lainnya"])
@@ -100,7 +156,8 @@ def popup_tambah_dokumen():
         keterangan_awal = st.text_input("Keluhan / Keterangan Awal", placeholder="Contoh: Demam tinggi, istirahat di rumah")
         st.info("ℹ️ Tidak perlu mengisi tanggal selesai. Status akan dipantau HRD hingga karyawan masuk kembali. Jika belum masuk > 3 hari, wajib verifikasi ulang dengan surat sakit.")
 
-    if st.button("Kirim ke Antrean", type="primary", use_container_width=True):
+    # Tombol kirim otomatis nonaktif (disabled) kalau kuota cuti sudah mentok
+    if st.button("Kirim ke Antrean", type="primary", use_container_width=True, disabled=kuota_mentok):
         if judul.strip() == "" or pemohon.strip() == "":
             st.error("Judul dan Nama Pemohon wajib diisi!")
             return
@@ -142,6 +199,7 @@ def popup_tambah_dokumen():
         st.session_state.antrean.masuk_antrean(dok_baru)
         waktu_skrg = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
         st.session_state.riwayat.tambah_log(f"[{waktu_skrg}] Masuk: {id_baru} - {judul} ({pemohon})")
+        simpan_json()
         st.rerun()
 
 
@@ -157,7 +215,7 @@ def popup_detail_dokumen(dokumen):
     st.text(dokumen.detail_lengkap())
 
 
-# --- POP-UP 3: UPDATE STATUS KARYAWAN SAKIT (VERIFIKASI & MASUK KANTOR) 
+# POP-UP 3: UPDATE STATUS KARYAWAN SAKIT (VERIFIKASI & MASUK KANTOR) 
 @st.dialog("🏥 Monitoring & Verifikasi Karyawan Sakit (HRD)")
 def popup_kelola_sakit(dok_sakit):
     st.write(f"**Nama Karyawan:** {dok_sakit.pemohon} (`{dok_sakit.id_dokumen}`)")
@@ -173,6 +231,7 @@ def popup_kelola_sakit(dok_sakit):
             dok_sakit.surat_dokter = f"Terverifikasi ({file_surat.name})"
             waktu_skrg = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
             st.session_state.riwayat.tambah_log(f"[{waktu_skrg}] Verifikasi Surat Sakit: {dok_sakit.id_dokumen} ({dok_sakit.pemohon})")
+            simpan_json()
             st.rerun()
         else:
             st.warning("Pilih file surat dokter terlebih dahulu!")
@@ -188,6 +247,7 @@ def popup_kelola_sakit(dok_sakit):
             dok_sakit.lapor_masuk_kantor(tgl_masuk)
             waktu_skrg = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
             st.session_state.riwayat.tambah_log(f"[{waktu_skrg}] Masuk Kantor: {dok_sakit.pemohon} ({dok_sakit.id_dokumen})")
+            simpan_json()
             st.rerun()
 
 
@@ -196,6 +256,7 @@ def popup_kelola_sakit(dok_sakit):
 def popup_log_aktivitas():
     if st.button("Hapus Log Terakhir"):
         st.session_state.riwayat.hapus_log_terakhir()
+        simpan_json()
         st.rerun()
 
     daftar_log = st.session_state.riwayat.tumpukan_log
@@ -272,6 +333,7 @@ if dok_depan is not None:
                 dok_selesai.ubah_status("Disetujui", penyetuju)
                 st.session_state.arsip.append(dok_selesai)
                 st.session_state.riwayat.tambah_log(f"[{dok_selesai.waktu_proses}] Disetujui: {dok_selesai.id_dokumen} oleh {penyetuju}")
+                simpan_json()
                 st.rerun()
 
             if b3.button("❌ Tolak", use_container_width=True):
@@ -279,6 +341,7 @@ if dok_depan is not None:
                 dok_selesai.ubah_status("Ditolak", penyetuju)
                 st.session_state.arsip.append(dok_selesai)
                 st.session_state.riwayat.tambah_log(f"[{dok_selesai.waktu_proses}] Ditolak: {dok_selesai.id_dokumen} oleh {penyetuju}")
+                simpan_json()
                 st.rerun()
 
     tabel_antrean = []
